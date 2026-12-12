@@ -9,7 +9,9 @@ server/data/source-data.json 经过筛选的本地数据集
 server/scripts/             标准库数据导入脚本
 shared/                     前后端共享类型
 .github/workflows/ci.yml    GitHub Actions 类型检查与构建
-render.yaml                 Render 单服务部署配置
+server/vercel.json          Vercel API 数据文件打包配置
+client/vercel.json          Vercel 单页应用路由配置
+render.yaml                 Render 单服务部署配置（备用）
 ```
 
 ## 开发
@@ -76,6 +78,15 @@ Three.js Demo 也是独立的懒加载页面：使用医院和住宿点位的经
 
 GLB 模型应尽量控制网格面数和贴图尺寸；带外部纹理引用的 `.gltf` 不等同于单文件 `.glb`。Draco 压缩模型需要另行配置解码器，模型资产正式接入前应由美术/产品团队确认尺寸单位、朝向、原点和授权。
 
-## 线上演示部署
+## 线上演示部署（Vercel）
 
-仓库包含 `render.yaml`：Render 会在同一 Web Service 中构建 Vue 静态文件和 Fastify 服务，由 Fastify 同源提供页面与 API，避免额外配置跨域。GitHub Actions 会在推送和 Pull Request 时运行类型检查与构建。部署前请确认有权公开相关整理后数据；不要把 `.env`、密钥或原始数据文件提交到仓库。
+Vercel 支持 Fastify 与 Vite。此仓库是 npm workspaces 单仓库，部署时在同一个 GitHub 仓库上创建两个 Vercel Project：
+
+1. API 项目名可设为 `medical-travel-api`，Root Directory 选 `server`。保持默认的 Fastify 检测和构建设置；`server/vercel.json` 会将经过筛选的 JSON 数据包含进函数包。
+2. Web 项目名可设为 `medical-travel-web`，Root Directory 选 `client`，框架选择 Vite。先部署 API，再为 Web 项目添加环境变量 `VITE_API_BASE_URL`，值为 API 的公开 HTTPS 域名（不要在末尾加 `/`），然后重新部署 Web。
+3. 复制 Web 的公开 HTTPS 域名，在 API 项目的 Environment Variables 添加 `CORS_ORIGIN`，值为该域名；重新部署 API。它限制浏览器只允许作品集网站跨域访问 API。
+4. 在 API 域名打开 `/health` 应得到 `{"status":"ok"}`；访问 Web 域名并检查政策、地图与 3D 页面。
+
+本地开发时 `VITE_API_BASE_URL` 留空，Vite 仍会将 `/api` 代理到本机 Fastify。`client/.env.example` 仅用于说明变量名，不含密钥。不要把任何实际凭据写入代码或提交 `.env` 文件。GitHub Actions 会在推送和 Pull Request 时运行类型检查与构建。
+
+Render 的单服务 `render.yaml` 配置仍保留为备用方案；如果 Render 账户要求不便提供的银行卡验证，可以不使用它。部署前请确认有权公开整理后的数据；免费方案也有平台使用限制。

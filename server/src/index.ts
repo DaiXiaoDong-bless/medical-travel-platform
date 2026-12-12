@@ -18,13 +18,22 @@ import { calculateReimbursement } from './services/reimbursement.js'
 
 const app = Fastify({ logger: true })
 
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' && process.env.SERVE_CLIENT === 'true') {
   await app.register(fastifyStatic, {
     root: fileURLToPath(new URL('../../client/dist/', import.meta.url)),
     prefix: '/'
   })
 } else {
-  await app.register(cors, { origin: true })
+  const allowedOrigins = process.env.CORS_ORIGIN
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+
+  await app.register(cors, {
+    origin: process.env.NODE_ENV === 'production'
+      ? allowedOrigins ?? false
+      : true
+  })
 }
 
 const reimbursementSchema = z.object({
