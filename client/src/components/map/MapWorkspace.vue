@@ -22,6 +22,15 @@ interface MapPoint {
   accommodation?: Accommodation
 }
 
+const facilityDimensions = [
+  { key: 'restaurants', label: '餐饮', weight: 0.15, reference: 250 },
+  { key: 'pharmacies', label: '药店', weight: 0.15, reference: 15 },
+  { key: 'convenienceStores', label: '便利店', weight: 0.1, reference: 150 },
+  { key: 'busStops', label: '公交站', weight: 0.15, reference: 40 },
+  { key: 'metroStations', label: '地铁站', weight: 0.3, reference: 6 },
+  { key: 'parks', label: '公园', weight: 0.15, reference: 5 }
+] as const
+
 const hospitals = ref<HospitalRecommendation[]>([])
 const selectedHospitalId = ref('')
 const radiusMeters = ref(1000)
@@ -119,19 +128,173 @@ const selectedPoint = computed(() =>
   null
 )
 
-const nearbySingleRoomPrices = computed(() =>
+const selectedAccommodation = computed(() => selectedPoint.value?.accommodation ?? null)
+
+const nearbyPrices = computed(() =>
   (nearby.value?.data.accommodations ?? [])
-    .map((item) => item.singleRoomDailyPrice)
+    .map(dailyPrice)
     .filter((price): price is number => price !== null)
 )
 
 const dailyPriceSummary = computed(() => {
-  if (!nearbySingleRoomPrices.value.length) return null
+  if (!nearbyPrices.value.length) return null
   return {
-    minimum: Math.min(...nearbySingleRoomPrices.value),
-    maximum: Math.max(...nearbySingleRoomPrices.value)
+    minimum: Math.min(...nearbyPrices.value),
+    maximum: Math.max(...nearbyPrices.value),
+    average: nearbyPrices.value.reduce((sum, price) => sum + price, 0) / nearbyPrices.value.length,
+    count: nearbyPrices.value.length
   }
 })
+
+const priceHistogram = computed(() => {
+  const prices = nearbyPrices.value
+  if (!prices.length) return []
+
+  const minimum = Math.min(...prices)
+  const maximum = Math.max(...prices)
+  if (minimum === maximum) {
+    return [{ label: `${Math.round(minimum)}`, count: prices.length }]
+  }
+
+  const binCount = 5
+  const interval = (maximum - minimum) / binCount
+  const bins = Array.from({ length: binCount }, (_, index) => {
+    const start = minimum + interval * index
+    const end = index === binCount - 1 ? maximum : minimum + interval * (index + 1)
+    return {
+      label: `${Math.round(start)}–${Math.round(end)}`,
+      count: 0
+    }
+  })
+
+  for (const price of prices) {
+    const index = Math.min(binCount - 1, Math.floor((price - minimum) / interval))
+    bins[index].count += 1
+  }
+  return bins
+})
+
+const maxPriceBinCount = computed(() =>
+  Math.max(1, ...priceHistogram.value.map((bin) => bin.count))
+)
+
+const scoredAccommodations = computed(() =>
+  (nearby.value?.data.accommodations ?? [])
+    .map((item) => ({ item, score: convenienceScore(item) }))
+    .filter((entry): entry is { item: Accommodation; score: number } => entry.score !== null)
+)
+
+const convenienceSummary = computed(() => {
+  const scored = scoredAccommodations.value
+  const scores = scored.map((entry) => entry.score)
+  const dimensions = facilityDimensions.map((dimension) => ({
+    ...dimension,
+    total: scored.reduce((sum, entry) => sum + entry.item.amenities[dimension.key], 0)
+  }))
+
+  if (!scores.length) {
+    return {
+      count: 0,
+      average: null,
+      minimum: null,
+      maximum: null,
+      highCount: 0,
+      highThreshold: null,
+      dimensions
+    }
+  }
+
+  const sortedScores = [...scores].sort((first, second) => second - first)
+  const highThreshold = sortedScores[Math.floor(scores.length * 0.25)] ?? sortedScores[0]
+  return {
+    count: scores.length,
+    average: scores.reduce((sum, score) => sum + score, 0) / scores.length,
+    minimum: Math.min(...scores),
+    maximum: Math.max(...scores),
+    highCount: scores.filter((score) => score >= highThreshold).length,
+    highThreshold,
+    dimensions
+  }
+})
+
+const selectedConvenienceScore = computed(() =>
+  selectedAccommodation.value ? convenienceScore(selectedAccommodation.value) : null
+)
+
+const radarVertices = computed(() => {
+  const accommodation = selectedAccommodation.value
+  if (!accommodation || selectedConvenienceScore.value === null) return []
+
+  const compressedValues = facilityDimensions.map((dimension) =>
+    compressFacility(accommodation.amenities[dimension.key], dimension.reference)
+  )
+  const maxValue = Math.max(...compressedValues, 0)
+  const centerX = 130
+  const centerY = 108
+  const radius = 62
+
+  return facilityDimensions.map((dimension, index) => {
+    const angle = (index * Math.PI * 2) / facilityDimensions.length - Math.PI / 2
+    const relativeValue = maxValue > 0 ? compressedValues[index] / maxValue : 0
+    const labelRadius = radius + 24
+    return {
+      ...dimension,
+      value: accommodation.amenities[dimension.key],
+      x: centerX + radius * relativeValue * Math.cos(angle),
+      y: centerY + radius * relativeValue * Math.sin(angle),
+      axisX: centerX + radius * Math.cos(angle),
+      axisY: centerY + radius * Math.sin(angle),
+      labelX: centerX + labelRadius * Math.cos(angle),
+      labelY: centerY + labelRadius * Math.sin(angle) + 3
+    }
+  })
+})
+
+const radarPoints = computed(() =>
+  radarVertices.value.map((vertex) => `${vertex.x},${vertex.y}`).join(' ')
+)
+
+const nearbySampleNote = computed(() => {
+  const returned = nearby.value?.data.accommodations.length ?? 0
+  const total = counts.value.accommodations
+  return total > returned
+    ? `以下统计基于最近返回的 ${returned} 家，半径内共 ${total} 家。`
+    : `统计范围内共 ${returned} 家住宿。`
+})
+
+function dailyPrice(item: Accommodation) {
+  const price = item.singleRoomDailyPrice ?? item.homestayDailyPrice ?? item.doubleRoomDailyPrice
+  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null
+}
+
+function compressFacility(count: number, reference: number) {
+  return Math.log1p(Math.max(0, count)) / Math.log1p(reference)
+}
+
+function convenienceScore(item: Accommodation) {
+  const values = facilityDimensions.map((dimension) => item.amenities[dimension.key])
+  if (values.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+    return null
+  }
+
+  const weightedScore = facilityDimensions.reduce((total, dimension) =>
+    total + dimension.weight * compressFacility(item.amenities[dimension.key], dimension.reference), 0)
+  return Math.round(Math.min(1, Math.max(0, weightedScore)) * 100)
+}
+
+function convenienceLevel(score: number) {
+  if (score >= 75) return '极佳'
+  if (score >= 55) return '良好'
+  if (score >= 35) return '一般'
+  return '偏低'
+}
+
+function convenienceTone(score: number) {
+  if (score >= 75) return 'excellent'
+  if (score >= 55) return 'good'
+  if (score >= 35) return 'fair'
+  return 'low'
+}
 
 function mapResource(resource: SpatialResource, kind: Exclude<SpatialKind, 'hospital' | 'accommodation'>): MapPoint {
   return {
@@ -256,6 +419,61 @@ onMounted(loadHospitals)
         <label><input v-model="visibleLayers.care" type="checkbox" />陪护</label>
       </fieldset>
       <p v-if="errorMessage" class="inline-error import-error" role="alert">{{ errorMessage }}</p>
+    </div>
+
+    <div class="map-dashboards">
+      <section class="surface dashboard-panel">
+        <div class="side-heading">
+          <div><p class="eyebrow">PRICE DISTRIBUTION</p><h2>周边住宿价格分布</h2></div>
+          <span class="count-pill">{{ dailyPriceSummary?.count ?? 0 }} 条价格</span>
+        </div>
+        <p class="dashboard-caption">{{ nearbySampleNote }} 价格为每日估算价。</p>
+        <div v-if="priceHistogram.length" class="price-histogram" role="img" aria-label="周边住宿每日估价分布">
+          <div v-for="(bin, index) in priceHistogram" :key="`${index}-${bin.label}`" class="price-bin">
+            <span class="price-bin-count">{{ bin.count }}</span>
+            <div class="price-bin-track">
+              <span
+                class="price-bin-fill"
+                :style="{ height: `${bin.count ? Math.max(4, (bin.count / maxPriceBinCount) * 100) : 0}%` }"
+              ></span>
+            </div>
+            <span class="price-bin-label">{{ bin.label }}</span>
+          </div>
+        </div>
+        <p v-else class="empty-state">当前范围没有有效的住宿日估价。</p>
+        <div v-if="dailyPriceSummary" class="price-stat-row">
+          <span>范围 <b>{{ Math.round(dailyPriceSummary.minimum) }}–{{ Math.round(dailyPriceSummary.maximum) }} 元/日</b></span>
+          <span>均价 <b>{{ Math.round(dailyPriceSummary.average) }} 元/日</b></span>
+        </div>
+      </section>
+
+      <section class="surface dashboard-panel">
+        <div class="side-heading">
+          <div><p class="eyebrow">CONVENIENCE INDEX</p><h2>周边房源便利指数</h2></div>
+          <span class="count-pill">{{ convenienceSummary.count }}/{{ nearby?.data.accommodations.length ?? 0 }}</span>
+        </div>
+        <p class="dashboard-caption">{{ nearbySampleNote }}</p>
+        <template v-if="convenienceSummary.count">
+          <div class="convenience-kpis">
+            <div><span>平均指数</span><strong>{{ convenienceSummary.average?.toFixed(1) }}</strong></div>
+            <div><span>最高 / 最低</span><strong>{{ convenienceSummary.maximum }} / {{ convenienceSummary.minimum }}</strong></div>
+            <div><span>平均等级</span><strong>{{ convenienceSummary.average === null ? '—' : convenienceLevel(convenienceSummary.average) }}</strong></div>
+            <div><span>高便利房源</span><strong>{{ convenienceSummary.highCount }} 家</strong></div>
+          </div>
+          <div class="facility-summary">
+            <div v-for="dimension in convenienceSummary.dimensions" :key="dimension.key" class="facility-summary-row">
+              <span>{{ dimension.label }}</span>
+              <div><i :style="{ width: `${Math.min(100, (dimension.total / convenienceSummary.count / dimension.reference) * 100)}%` }"></i></div>
+              <b>{{ dimension.total }}</b>
+            </div>
+          </div>
+          <p class="dashboard-caption">高便利阈值为样本上四分位分数 {{ convenienceSummary.highThreshold }} 分。</p>
+        </template>
+        <p v-else class="data-unavailable">
+          当前源数据缺少完整有效的六维计数（餐饮、药店、便利店、公交站、地铁站、公园），暂不计算指数；缺失值不会按 0 处理。
+        </p>
+        <p class="weight-note">权重：地铁 30% · 餐饮、药店、公交、公园各 15% · 便利店 10%</p>
+      </section>
     </div>
 
     <div class="map-layout">
@@ -396,6 +614,49 @@ onMounted(loadHospitals)
           <p v-if="selectedPoint.accommodation?.priceConfidence" class="helper-text">
             价格说明：{{ selectedPoint.accommodation.priceConfidence }}
           </p>
+          <section v-if="selectedAccommodation" class="detail-convenience">
+            <div class="detail-convenience-heading">
+              <strong>房源便利指数</strong>
+              <span
+                v-if="selectedConvenienceScore !== null"
+                class="score-pill"
+                :class="`score-${convenienceTone(selectedConvenienceScore)}`"
+              >
+                {{ selectedConvenienceScore }} 分 · {{ convenienceLevel(selectedConvenienceScore) }}
+              </span>
+            </div>
+            <template v-if="selectedConvenienceScore !== null">
+              <svg class="radar-chart" viewBox="0 0 260 220" role="img" :aria-label="`${selectedAccommodation.name}六维便利设施雷达图`">
+                <circle v-for="level in 5" :key="level" cx="130" cy="108" :r="62 * level / 5" class="radar-grid"></circle>
+                <line
+                  v-for="vertex in radarVertices"
+                  :key="`axis-${vertex.key}`"
+                  x1="130"
+                  y1="108"
+                  :x2="vertex.axisX"
+                  :y2="vertex.axisY"
+                  class="radar-axis"
+                ></line>
+                <polygon :points="radarPoints" class="radar-area"></polygon>
+                <circle v-for="vertex in radarVertices" :key="`point-${vertex.key}`" :cx="vertex.x" :cy="vertex.y" r="3" class="radar-point"></circle>
+                <text
+                  v-for="vertex in radarVertices"
+                  :key="`label-${vertex.key}`"
+                  :x="vertex.labelX"
+                  :y="vertex.labelY"
+                  class="radar-label"
+                >{{ vertex.label }}</text>
+              </svg>
+              <div class="radar-legend">
+                <span v-for="vertex in radarVertices" :key="`legend-${vertex.key}`">
+                  {{ vertex.label }} {{ vertex.value }} · {{ Math.round(vertex.weight * 100) }}%
+                </span>
+              </div>
+            </template>
+            <p v-else class="data-unavailable">
+              当前房源没有完整有效的六维设施数据，暂不展示雷达图或评分。
+            </p>
+          </section>
           <p v-if="selectedPoint.address" class="resource-address">{{ selectedPoint.address }}</p>
         </section>
       </aside>

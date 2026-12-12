@@ -172,6 +172,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .upload-icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; color: var(--green); background: #e8f4ec; border-radius: 8px; font-size: 18px; }
 .house-upload { color: #997543; background: #f8f1e4; }
 .import-error { grid-column: 1 / -1; margin: 0; }
+.map-dashboards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dashboard-panel { min-width: 0; padding: 17px; }
+.dashboard-panel h2 { font-size: 14px; }
+.dashboard-caption { margin: 9px 0; color: #8a9690; font-size: 9px; line-height: 1.6; }
+.price-histogram { display: grid; min-height: 160px; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; gap: 9px; padding: 10px 4px 0; }
+.price-bin { display: grid; min-width: 0; grid-template-rows: 15px 112px 25px; justify-items: center; gap: 3px; }
+.price-bin-count { color: #607367; font-size: 9px; font-weight: 700; }
+.price-bin-track { display: flex; width: min(100%, 38px); height: 112px; align-items: flex-end; justify-content: center; overflow: hidden; background: #f2f6f3; border-radius: 5px 5px 2px 2px; }
+.price-bin-fill { display: block; width: 100%; min-height: 0; background: linear-gradient(180deg, #9dc7aa, #5e9d76); border-radius: 5px 5px 0 0; }
+.price-bin-label { color: #8b9690; font-size: 8px; text-align: center; overflow-wrap: anywhere; }
+.price-stat-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 9px; padding-top: 10px; color: #87938c; border-top: 1px solid #edf1ee; font-size: 9px; }
+.price-stat-row b { color: #596c60; }
+.convenience-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 11px; }
+.convenience-kpis > div { display: grid; min-height: 52px; gap: 5px; padding: 9px; background: #f6f9f6; border-radius: 6px; }
+.convenience-kpis span { color: #87938c; font-size: 8px; }
+.convenience-kpis strong { color: #4d6758; font-size: 13px; }
+.facility-summary { display: grid; gap: 7px; margin-top: 13px; }
+.facility-summary-row { display: grid; grid-template-columns: 42px minmax(35px, 1fr) 54px; align-items: center; gap: 8px; color: #87938c; font-size: 8px; }
+.facility-summary-row > div { height: 5px; overflow: hidden; background: #edf1ee; border-radius: 5px; }
+.facility-summary-row i { display: block; height: 100%; background: #76a98a; border-radius: inherit; }
+.facility-summary-row b { color: #64746a; text-align: right; font-weight: 600; }
+.weight-note { margin: 11px 0 0; color: #89958e; font-size: 8px; line-height: 1.5; }
+.data-unavailable { margin: 10px 0 0; padding: 10px; color: #8a7149; background: #fbf7ee; border: 1px solid #f1e8d5; border-radius: 6px; font-size: 9px; line-height: 1.6; }
 .map-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, .75fr); align-items: start; gap: 16px; }
 .map-canvas { position: relative; min-height: 540px; overflow: hidden; }
 .map-toolbar { position: absolute; z-index: 1; top: 14px; right: 15px; left: 15px; display: flex; align-items: center; justify-content: space-between; }
@@ -230,6 +253,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .detail-type { margin: 10px 0 2px; color: #87938b; font-size: 10px; }
 .detail-price { margin: 6px 0 12px; color: #927644; font-size: 21px; font-weight: 700; }
 .detail-price small { font-size: 9px; font-weight: 400; }
+.detail-convenience { margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf1ee; }
+.detail-convenience-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #586b60; font-size: 10px; }
+.score-pill { padding: 5px 8px; border-radius: 20px; font-size: 8px; font-weight: 700; white-space: nowrap; }
+.score-excellent { color: #36734b; background: #e8f4eb; }
+.score-good { color: #38798a; background: #e9f4f6; }
+.score-fair { color: #987437; background: #faf2df; }
+.score-low { color: #a44f45; background: #faece9; }
+.radar-chart { display: block; width: min(100%, 290px); height: auto; margin: 8px auto 0; overflow: visible; }
+.radar-grid { fill: none; stroke: #e8eeea; stroke-width: 1; }
+.radar-axis { stroke: #e8eeea; stroke-width: 1; }
+.radar-area { fill: rgba(91, 156, 116, .2); stroke: #5b9c74; stroke-width: 2; }
+.radar-point { fill: #4b8e65; }
+.radar-label { fill: #75847b; font-family: inherit; font-size: 8px; text-anchor: middle; }
+.radar-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; color: #7d8b82; font-size: 8px; }
 .route-estimate { display: grid; gap: 5px; padding: 11px; background: #eff7f1; border-radius: 7px; }
 .route-estimate span { color: #819087; font-size: 9px; }
 .route-estimate strong { color: var(--green); font-size: 16px; }
@@ -296,6 +333,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (max-width: 900px) {
   .dashboard-grid { grid-template-columns: 1fr; }
   .left-column { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .map-dashboards { grid-template-columns: 1fr; }
   .map-layout { grid-template-columns: 1fr; }
   .three-layout { grid-template-columns: 1fr; }
   .three-viewport { height: min(620px, 70vh); min-height: 420px; }
